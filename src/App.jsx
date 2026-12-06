@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import "./App.css";
 
 function App() {
   // Initial accounts pool
@@ -33,16 +34,38 @@ function App() {
     localStorage.setItem("usedAccounts", JSON.stringify(usedAccounts));
   }, [usedAccounts]);
 
-  // Sidebar hover glow
-  const [hoveredItem, setHoveredItem] = useState(null);
+  // Sidebar
   const sidebarItems = [
-    { name: "⚡ Generate" },
-    { name: "🔒 Accounts", extreme: true },
-    { name: "🔒 Cookie Checker", extreme: true },
-    { name: "🔒 Scrape", extreme: true },
-    { name: "🔔 Updates" },
-    { name: "👑 Upgrade" },
+    { icon: "⚡", name: "Generate", active: true },
+    { icon: "🗂️", name: "Accounts", extreme: true },
+    { icon: "🍪", name: "Cookie Checker", extreme: true },
+    { icon: "🔎", name: "Scrape", extreme: true },
+    { icon: "🔔", name: "Updates" },
+    { icon: "👑", name: "Upgrade" },
   ];
+
+  // Toast notifications (replaces alert())
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  const notify = (message, type = "info") => {
+    clearTimeout(toastTimer.current);
+    setToast({ message, type });
+    toastTimer.current = setTimeout(() => setToast(null), 2800);
+  };
+
+  // Copy to clipboard
+  const [copiedField, setCopiedField] = useState(null);
+  const copy = async (field, value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 1500);
+    } catch {
+      notify("Couldn't copy to clipboard", "error");
+    }
+  };
+
+  const [keyError, setKeyError] = useState(false);
 
   // Redeem key
   const redeemKey = () => {
@@ -50,64 +73,15 @@ function App() {
     if (selectedRole) {
       setRole(selectedRole);
     } else {
-      alert("Invalid key!");
+      setKeyError(true);
+      setTimeout(() => setKeyError(false), 400);
+      notify("Invalid key", "error");
     }
   };
 
   // Status buttons
   const handleStatusClick = (status) => {
     setAccount(prev => ({ ...prev, status }));
-  };
-  const statusButtonStyle = (active) => ({
-    flex: 1,
-    padding: "5px",
-    borderRadius: "5px",
-    border: "none",
-    backgroundColor: active ? "#ff3333" : "#330000",
-    color: active ? "#fff" : "#ccc",
-    cursor: "pointer",
-  });
-
-  // Styles
-  const sidebarStyle = {
-    width: "250px",
-    backgroundColor: "#1a0000",
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "space-between",
-    padding: "20px",
-    color: "#fff",
-  };
-  const mainStyle = {
-    flex: 1,
-    backgroundColor: "#0b0b0b",
-    padding: "30px",
-    overflowY: "auto",
-  };
-  const cardStyle = {
-    backgroundColor: "#1a0000",
-    borderRadius: "10px",
-    padding: "15px",
-    marginTop: "20px",
-  };
-  const avatarStyle = {
-    width: "60px",
-    height: "60px",
-    borderRadius: "50%",
-    backgroundColor: "#330000",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "30px",
-  };
-  const buttonStyle = {
-    marginRight: "10px",
-    backgroundColor: "#ff3333",
-    border: "none",
-    padding: "5px 10px",
-    borderRadius: "5px",
-    cursor: "pointer",
-    color: "#fff",
   };
 
   // Cooldown logic
@@ -138,19 +112,20 @@ function App() {
   // Generate alt
   const generateAlt = () => {
     if (cooldown !== "0s") {
-      alert("Please wait for the cooldown to finish!");
+      notify("Please wait for the cooldown to finish", "error");
       return;
     }
 
     const nextAccount = accountsPool.find(a => !usedAccounts.includes(a.username));
     if (!nextAccount) {
-      alert("No more unused accounts!");
+      notify("No more unused accounts", "error");
       return;
     }
 
     setUsedAccounts(prev => [...prev, nextAccount.username]);
     setAccount(nextAccount);
     setHasGenerated(true);
+    notify("Account generated", "success");
 
     let seconds = 5 * 60; // 5-minute cooldown
     startCooldown(seconds);
@@ -160,7 +135,7 @@ function App() {
   // Generate premium/2010 alt (owner only)
   const generatePremiumAlt = () => {
     if (role !== "owner") {
-      alert("You don’t have permission to generate this account type!");
+      notify("Upgrade to unlock this account type", "error");
       return;
     }
     generateAlt();
@@ -172,151 +147,263 @@ function App() {
     setUsedAccounts([]);
     localStorage.removeItem("cooldownTimestamp");
     setCooldown("0s");
-    alert("All accounts have been reset!");
+    notify("All accounts have been reset", "success");
   };
+
+  const roleLabel =
+    role === "owner" ? "👑 Owner" :
+    role === "premium" ? "👑 Premium" :
+    role === "extreme" ? "🔥 Extreme" :
+    role === "free" ? "Free Access" : "";
+
+  const isOwner = role === "owner";
+  const ready = cooldown === "0s";
+  const remaining = accountsPool.filter(a => !usedAccounts.includes(a.username)).length;
+
+  const toastEl = toast && (
+    <div className={`toast ${toast.type}`} role="status">
+      <span>{toast.type === "error" ? "⚠️" : toast.type === "success" ? "✅" : "ℹ️"}</span>
+      {toast.message}
+    </div>
+  );
 
   // Key redemption screen
   if (!role) {
     return (
-      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh", backgroundColor: "#0b0b0b", color: "#fff", flexDirection: "column" }}>
-        <h2>Enter your key to redeem role</h2>
-        <input value={enteredKey} onChange={(e) => setEnteredKey(e.target.value)} style={{ padding: "10px", borderRadius: "5px", marginBottom: "10px" }} />
-        <button onClick={redeemKey} style={{ padding: "10px 15px", borderRadius: "5px", backgroundColor: "#ff3333", color: "#fff", border: "none", cursor: "pointer" }}>Redeem</button>
+      <div className="login">
+        <div className="bg-glow" />
+        <div className="bg-grid" />
+        <div className="login-card">
+          <div className="login-logo">⚡</div>
+          <h1 className="gradient-text">AltGenator</h1>
+          <p className="sub">Enter your access key to unlock the dashboard</p>
+          <form
+            className="login-form"
+            onSubmit={(e) => { e.preventDefault(); redeemKey(); }}
+          >
+            <input
+              className={`input ${keyError ? "shake" : ""}`}
+              value={enteredKey}
+              onChange={(e) => setEnteredKey(e.target.value)}
+              placeholder="XXXX-XXXX-XXXX"
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary">Redeem key →</button>
+          </form>
+          <div className="login-foot">Don't have a key? Visit the <b>Upgrade</b> page to get one.</div>
+        </div>
+        {toastEl}
       </div>
     );
   }
 
   // Dashboard
   return (
-    <div style={{ display: "flex", height: "100vh", fontFamily: "Segoe UI, sans-serif", color: "#fff" }}>
+    <div className="app">
+      <div className="bg-glow" />
+      <div className="bg-grid" />
+
       {/* Sidebar */}
-      <aside style={sidebarStyle}>
-        <div style={{ fontSize: "20px", fontWeight: "bold", marginBottom: "20px", color: "#ff3333" }}>
-          <span>👤</span> AltGenator
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">⚡</div>
+          AltGenator
         </div>
+
+        <div className="nav-label">Menu</div>
         <nav>
-          <ul style={{ listStyle: "none", padding: 0 }}>
-            {sidebarItems.map((item, index) => (
+          <ul className="nav">
+            {sidebarItems.map((item) => (
               <li
-                key={index}
-                onMouseEnter={() => setHoveredItem(index)}
-                onMouseLeave={() => setHoveredItem(null)}
-                style={{
-                  padding: "10px 0",
-                  color: item.name === "⚡ Generate" ? "#ff3333" : "#fff",
-                  transition: "0.2s",
-                  textShadow: hoveredItem === index ? "0 0 8px #ff3333" : "none",
-                  cursor: "pointer",
-                }}
+                key={item.name}
+                className={`nav-item ${item.active ? "active" : ""} ${item.extreme ? "locked" : ""}`}
               >
+                <span className="nav-icon">{item.icon}</span>
                 {item.name}
-                {item.extreme && (
-                  <span style={{ backgroundColor: "#ff3333", borderRadius: "3px", padding: "2px 5px", fontSize: "10px", marginLeft: "5px" }}>Extreme</span>
-                )}
+                {item.extreme && <span className="badge badge-accent">Extreme</span>}
               </li>
             ))}
           </ul>
         </nav>
-        <div>
-          <a href="#" style={{ display: "block", color: "#ff6666", textDecoration: "none", marginBottom: "5px" }}>📧 Support</a>
-          <a href="#" style={{ display: "block", color: "#ff6666", textDecoration: "none" }}>💲 Earn Money</a>
+
+        <div className="sidebar-spacer" />
+
+        <div className="side-links">
+          <a href="#">📧 Support</a>
+          <a href="#">💲 Earn Money</a>
         </div>
-        <div style={{ display: "flex", alignItems: "center", marginTop: "20px" }}>
-          <div style={{ width: "40px", height: "40px", borderRadius: "50%", backgroundColor: "#330000", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", marginRight: "10px" }}>👤</div>
-          <div>
+
+        <div className="profile">
+          <div className="avatar">{(displayName || "?").charAt(0).toUpperCase()}</div>
+          <div className="profile-info">
             <input
+              className="profile-name"
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Enter your display name"
-              style={{ padding: "5px", borderRadius: "5px", border: "none", marginBottom: "3px", width: "150px", color: "#fff", backgroundColor: "#330000" }}
+              placeholder="Display name"
             />
-            <br />
-            <span style={{ color: "gold", fontSize: "12px" }}>
-              {role === "owner" ? "👑 Owner" :
-               role === "premium" ? "👑 Premium Access" :
-               role === "extreme" ? "👑 Extreme" :
-               role === "free" ? "Free Access" : ""}
-            </span>
+            <div className={`role-tag ${role === "free" ? "free" : ""}`}>{roleLabel}</div>
           </div>
         </div>
 
-        {role === "owner" && (
-          <button onClick={resetAlts} style={{ marginTop: "20px", padding: "5px 10px", borderRadius: "5px", border: "none", backgroundColor: "#ff3333", color: "#fff", cursor: "pointer" }}>
-            Reset Alts
+        {isOwner && (
+          <button onClick={resetAlts} className="btn btn-ghost btn-sm reset-btn">
+            ↺ Reset Alts
           </button>
         )}
       </aside>
 
       {/* Main */}
-      <main style={mainStyle}>
-        <h1 style={{ color: "#ff3333" }}>Account Generator</h1>
-        <p>Generate unlimited Roblox accounts instantly</p>
+      <main className="main">
+        <div className="main-inner">
+          <header className="header">
+            <div>
+              <div className="eyebrow"><span className="pulse-dot" /> Generator online</div>
+              <h1 className="gradient-text">Account Generator</h1>
+              <p>Generate unlimited Roblox accounts instantly</p>
+            </div>
+            <button className="btn btn-primary" onClick={generateAlt} disabled={!ready}>
+              ⚡ {ready ? "Generate Alt" : `Ready in ${cooldown}`}
+            </button>
+          </header>
 
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h2>Account Type Selection</h2>
-          <button style={{ backgroundColor: "#ff3333", color: "#fff", border: "none", borderRadius: "5px", padding: "5px 10px", cursor: "pointer" }}
-            onClick={generateAlt} disabled={cooldown !== "0s"}>Generate Alt</button>
-        </div>
-
-        <p>Choose an account type to generate</p>
-
-        <div style={{ ...cardStyle, marginBottom: "15px", cursor: "pointer" }} onClick={generateAlt}>
-          <div>
-            <strong>Alt</strong> <span>{cooldown}</span>
-            <p>Generate Roblox alt account</p>
+          <div className="stats">
+            <div className="stat">
+              <div className="stat-label">Available accounts</div>
+              <div className="stat-value">{remaining}</div>
+            </div>
+            <div className="stat">
+              <div className="stat-label">Generated by you</div>
+              <div className="stat-value">{usedAccounts.length}</div>
+            </div>
+            <div className="stat">
+              <div className="stat-label">Cooldown</div>
+              <div className={`stat-value ${ready ? "ready" : ""}`}>{ready ? "Ready" : cooldown}</div>
+            </div>
           </div>
-        </div>
 
-        <div style={{ ...cardStyle, opacity: role === "owner" ? 1 : 0.6, marginBottom: "15px", cursor: role === "owner" ? "pointer" : "default" }} onClick={generatePremiumAlt}>
-          <div>
-            <strong>Random</strong>
-            <p>Generate random account with Robux or items</p>
-            {role !== "owner" && <button style={{ backgroundColor: "gold", border: "none", padding: "5px 10px", borderRadius: "5px", cursor: "pointer" }}>👑 Upgrade</button>}
+          <div className="section-head">
+            <h2>Account Type Selection</h2>
+            <span>Choose an account type to generate</span>
           </div>
-        </div>
 
-        <div style={{ ...cardStyle, opacity: role === "owner" ? 1 : 0.6, cursor: role === "owner" ? "pointer" : "default" }} onClick={generatePremiumAlt}>
-          <div>
-            <strong>2010 Unchecked</strong>
-            <p>Generate random account with 2010 join date</p>
-            {role !== "owner" && <button style={{ backgroundColor: "gold", border: "none", padding: "5px 10px", borderRadius: "5px", cursor: "pointer" }}>👑 Upgrade</button>}
+          <div className="types">
+            <button
+              className="type-card available"
+              onClick={generateAlt}
+            >
+              <div className="type-top">
+                <div className="type-icon">👤</div>
+                <span className="badge badge-green">Free</span>
+              </div>
+              <div className="type-body">
+                <h3>Alt</h3>
+                <p>Generate Roblox alt account</p>
+              </div>
+              <div className="type-foot">
+                <span>Cooldown</span>
+                <span className={`cooldown ${ready ? "ready" : ""}`}>{ready ? "● Ready" : cooldown}</span>
+              </div>
+            </button>
+
+            <button
+              className={`type-card ${isOwner ? "available" : "locked"}`}
+              onClick={generatePremiumAlt}
+            >
+              <div className="type-top">
+                <div className="type-icon">🎲</div>
+                <span className="badge badge-gold">Premium</span>
+              </div>
+              <div className="type-body">
+                <h3>Random</h3>
+                <p>Generate random account with Robux or items</p>
+              </div>
+              <div className="type-foot">
+                {isOwner ? <span>Unlocked</span> : <><span>Locked</span><span className="btn btn-gold">👑 Upgrade</span></>}
+              </div>
+            </button>
+
+            <button
+              className={`type-card ${isOwner ? "available" : "locked"}`}
+              onClick={generatePremiumAlt}
+            >
+              <div className="type-top">
+                <div className="type-icon">🕰️</div>
+                <span className="badge badge-gold">Premium</span>
+              </div>
+              <div className="type-body">
+                <h3>2010 Unchecked</h3>
+                <p>Generate random account with 2010 join date</p>
+              </div>
+              <div className="type-foot">
+                {isOwner ? <span>Unlocked</span> : <><span>Locked</span><span className="btn btn-gold">👑 Upgrade</span></>}
+              </div>
+            </button>
           </div>
-        </div>
 
-        {hasGenerated && account && (
-          <div style={cardStyle}>
-            <div style={{ display: "flex", gap: "15px", alignItems: "center", marginBottom: "15px" }}>
-              <div style={avatarStyle}>👤</div>
-              <div>
-                <h3>{account.username}</h3>
-                <p>ID: {account.id}</p>
-                <p>Created: {account.created}</p>
-                <span>Alt</span>
-                <div style={{ marginTop: "10px" }}>
-                  <button style={buttonStyle}>Roblox Profile</button>
-                  <button style={buttonStyle}>Roblox Login</button>
+          {hasGenerated && account && (
+            <section className="result" key={account.username}>
+              <div className="result-head">
+                <div className="result-avatar">👤</div>
+                <div className="result-meta">
+                  <h3>{account.username} <span className="badge badge-accent">Alt</span></h3>
+                  <div className="result-sub">
+                    <span>ID <b>{account.id}</b></span>
+                    <span>Created <b>{account.created}</b></span>
+                  </div>
+                </div>
+                <div className="result-actions">
+                  <button className="btn btn-ghost btn-sm">Roblox Profile ↗</button>
+                  <button className="btn btn-primary btn-sm">Roblox Login</button>
                 </div>
               </div>
-            </div>
-            <div>
-              <label>Username</label>
-              <input type="text" value={account.username} readOnly style={{ width: "100%", padding: "5px", borderRadius: "5px", border: "none", backgroundColor: "#330000", color: "#fff", marginBottom: "10px" }} />
-              <label>Password</label>
-              <input type="text" value={account.password} readOnly style={{ width: "100%", padding: "5px", borderRadius: "5px", border: "none", backgroundColor: "#330000", color: "#fff", marginBottom: "10px" }} />
-              <label>Combo Format (username:password)</label>
-              <input type="text" value={`${account.username}:${account.password}`} readOnly style={{ width: "100%", padding: "5px", borderRadius: "5px", border: "none", backgroundColor: "#330000", color: "#fff", marginBottom: "10px" }} />
-              <label>Account Status</label>
-              <div style={{ display: "flex", gap: "5px", marginTop: "5px" }}>
-                <button style={statusButtonStyle(account.status === "Working")} onClick={() => handleStatusClick("Working")}>Working</button>
-                <button style={statusButtonStyle(account.status === "Not Working")} onClick={() => handleStatusClick("Not Working")}>Not Working</button>
-                <button style={statusButtonStyle(account.status === "Not Checked")} onClick={() => handleStatusClick("Not Checked")}>Not Checked</button>
-              </div>
-            </div>
-          </div>
-        )}
 
+              <div className="result-body">
+                {[
+                  { key: "user", label: "Username", value: account.username },
+                  { key: "pass", label: "Password", value: account.password },
+                  { key: "combo", label: "Combo Format (username:password)", value: `${account.username}:${account.password}` },
+                ].map((f) => (
+                  <div className="field" key={f.key}>
+                    <label>{f.label}</label>
+                    <div className="field-row">
+                      <input className="input" type="text" value={f.value} readOnly />
+                      <button
+                        className={`btn btn-ghost copy-btn ${copiedField === f.key ? "copied" : ""}`}
+                        onClick={() => copy(f.key, f.value)}
+                      >
+                        {copiedField === f.key ? "✓ Copied" : "Copy"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="field">
+                  <label>Account Status</label>
+                  <div className="status-group">
+                    {[
+                      { value: "Working", cls: "working" },
+                      { value: "Not Working", cls: "broken" },
+                      { value: "Not Checked", cls: "unchecked" },
+                    ].map((s) => (
+                      <button
+                        key={s.value}
+                        className={`status-btn ${s.cls} ${account.status === s.value ? "active" : ""}`}
+                        onClick={() => handleStatusClick(s.value)}
+                      >
+                        <span className="dot" /> {s.value}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
       </main>
+
+      {toastEl}
     </div>
   );
 }
